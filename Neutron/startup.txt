@@ -1,0 +1,32 @@
+NEUTRON STARTUP
+===============
+Copy everything between the lines below and paste it into PowerShell, then press Enter.
+
+# ---------- COPY FROM HERE ----------
+cd D:\Work\Neutron
+if (!(Test-Path .venv)) { py -3.12 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -m app.db.init_db
+.\.venv\Scripts\python.exe scripts\ingest.py data\inbox
+.\.venv\Scripts\python.exe cli.py
+# ---------- COPY TO HERE ----------
+# NOTE: The LLM runs through the local AgentRouter proxy at http://127.0.0.1:3456
+#       (configured in .env as ANTHROPIC_BASE_URL). It must be running - it is the
+#       same local proxy Claude Code uses. Embeddings run locally (model2vec), no API key.
+
+
+OPTIONAL: START THE API SERVER INSTEAD (paste in a second PowerShell window)
+
+# ---------- COPY FROM HERE ----------
+cd D:\Work\Neutron
+.\.venv\Scripts\python.exe -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+# ---------- COPY TO HERE ----------
+# Swagger docs: http://127.0.0.1:8000/docs   |   Stop with Ctrl+C
+
+
+OPTIONAL: ADD A CONTACT (run once per person)
+
+# ---------- COPY FROM HERE ----------
+cd D:\Work\Neutron
+.\.venv\Scripts\python.exe scripts\add_contact.py "Rahul Sharma" rahul@example.com --relationship friend --notes "College friend"
+# ---------- COPY TO HERE ----------
