@@ -20,5 +20,5 @@ Neutron isn't just another chatbot that forgets everything when you close the te
 ### 1. Persistent Memory Recall Across Sessions
 Starting Neutron in the terminal and immediately recalling stored user identity and preferences
 
-How to use: Select the text inside the box below, copy it, and paste it straight into your README.md file on GitHub. Upload your two screenshots <img width="1920" height="1020" alt="Screenshot 2026-12-20 142308" src="https://github.com/user-attachments/assets/65c8880f-682a-435e-8a42-4eaa335a2fae" /> <img width="1920" height="1020" alt="Screenshot 2026-12-20 142640" src="https://github.com/user-attachments/assets/7fb75085-4423-4c9f-b7a5-9fd700b12dee" />
+How to use: Select the text inside the box below, copy it, and paste it straight into your README.md file on GitHub.  <img width="1920" height="1020" alt="Screenshot 2026-12-20 142308" src="https://github.com/user-attachments/assets/65c8880f-682a-435e-8a42-4eaa335a2fae" /> <img width="1920" height="1020" alt="Screenshot 2026-12-20 142640" src="https://github.com/user-attachments/assets/7fb75085-4423-4c9f-b7a5-9fd700b12dee" />
  into the same root folder so they render automatically.
