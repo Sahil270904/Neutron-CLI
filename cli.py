@@ -10,23 +10,32 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import getpass
 import sys
 import uuid
 from typing import Any
 
+import bcrypt
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
+from rich.cells import cell_len
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.prompt import Prompt
+from rich.table import Table
 from rich.text import Text
+from sqlalchemy import select
 
+from app import __version__
 from app.agent.graph import open_neutron_graph
 from app.agent.runner import iter_turn
 from app.config import get_settings
 from app.db.init_db import init_database
+from app.db.models import User
+from app.db.session import session_scope
 from app.rag.ingest import ingest_path
+from app.ui.brand import render_wordmark
 
 console = Console()
 HELP = (
@@ -101,6 +110,8 @@ def _print_error(exc: Exception) -> None:
     low = text.lower()
     if "401" in text or "unauthorized" in low or "authentication" in low:
         console.print(Text("LLM authentication failed — check the provider credentials in .env.", style="bold red"))
+    elif any(k in low for k in ("getaddrinfo", "could not translate host name", "connection refused", "connection timed out")):
+        console.print(Text("Database unreachable — check your network connection and DATABASE_URL in .env.", style="bold red"))
     elif "content-blocked" in low:
         console.print(
             Text(
@@ -113,6 +124,60 @@ def _print_error(exc: Exception) -> None:
     console.print(Text(f"Error: {text}", style="bold red"))
 
 
+def _print_welcome(s: Any) -> None:
+    banner = Text()
+    banner.append("Neutron", style="bold cyan")
+    banner.append(f" v{__version__}\n", style="bold")
+    banner.append(f"{s.llm_model} · API Usage Billing\n", style="dim")
+    banner.append("Commands: /help, /new (new thread), /exit")
+
+    # NEUTRON wordmark branding on the left of the welcome text. The text column
+    # wraps to whatever width remains, so the wordmark stays to the left of the
+    # text on any terminal (stacked above the text only on very narrow ones).
+    mark = render_wordmark()
+    mark_w = max(cell_len(line) for line in mark.plain.splitlines())
+    gap = 3
+    if console.width >= mark_w + gap + 24:
+        layout = Table.grid(padding=(0, gap))
+        layout.add_column(justify="left", vertical="middle", no_wrap=True)
+        layout.add_column(justify="left", vertical="middle")
+        layout.add_row(mark, banner)
+        console.print(Panel(layout, border_style="cyan"))
+        return
+
+    layout = Table.grid(padding=(0, 0))
+    layout.add_column(justify="left")
+    layout.add_row(mark)
+    layout.add_row(banner)
+    console.print(Panel(layout, border_style="cyan"))
+
+
+def require_secret_word() -> str:
+    """Invite-only login gate: ask for the secret word on every start (no saved sessions)."""
+    try:
+        entered = getpass.getpass("What's the secrete word master: ")
+    except (EOFError, KeyboardInterrupt):
+        print("\nAccess denied.")
+        sys.exit(1)
+
+    entered_bytes = entered.encode("utf-8")
+    with session_scope() as session:
+        active_users = [
+            (user.username, user.secret_hash)
+            for user in session.scalars(select(User).where(User.is_active.is_(True)))
+        ]
+
+    for username, secret_hash in active_users:
+        try:
+            if bcrypt.checkpw(entered_bytes, secret_hash.encode("utf-8")):
+                return username
+        except ValueError:
+            continue
+
+    print("Access denied.")
+    sys.exit(1)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Neutron interactive CLI")
     parser.add_argument("--thread", default="main", help="Conversation thread id (default: main)")
@@ -122,7 +187,17 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="Re-ingest already ingested files")
     args = parser.parse_args()
 
-    init_database()
+    try:
+        init_database()
+    except Exception as exc:
+        _print_error(exc)
+        console.print(
+            Text("Could not reach the database. Check your network and DATABASE_URL in .env, then try again.", style="yellow")
+        )
+        return 1
+
+    # Invite-only gate: runs before the welcome banner and the agent loop, every start.
+    require_secret_word()
 
     if args.ingest:
         styles = {"ingested": "green", "skipped": "yellow", "error": "red"}
@@ -137,13 +212,7 @@ def main() -> int:
         return 0
 
     thread_id = args.thread
-    s = get_settings()
-    banner = Text()
-    banner.append("Neutron", style="bold cyan")
-    banner.append(" — personal AI assistant\n", style="bold")
-    banner.append(f"provider={s.llm_provider}/{s.llm_model}   email_mode={s.email_mode}   thread={thread_id}\n")
-    banner.append("Commands: /help, /new (new thread), /exit")
-    console.print(Panel(banner, border_style="cyan"))
+    _print_welcome(get_settings())
 
     try:
         with open_neutron_graph() as graph:

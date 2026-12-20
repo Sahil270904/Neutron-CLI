@@ -16,6 +16,9 @@ pydantic>=2.7
 pydantic-settings>=2.3
 email-validator>=2.0
 
+# --- CLI login (invite-only secret word) ---
+bcrypt>=4.0
+
 # --- Local embeddings (CPU-friendly, no API key) ---
 model2vec>=0.5
 

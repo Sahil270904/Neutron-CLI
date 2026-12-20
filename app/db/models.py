@@ -1,4 +1,4 @@
-"""SQLAlchemy models: contacts, action_logs, rag_documents."""
+"""SQLAlchemy models: contacts, action_logs, rag_documents, users."""
 
 from __future__ import annotations
 
@@ -7,15 +7,17 @@ from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Integer,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
 
 from app.config import get_settings
 
@@ -90,3 +92,23 @@ class RagDocument(Base):
     __table_args__ = (
         UniqueConstraint("doc_hash", "chunk_index", name="uq_rag_documents_doc_hash_chunk"),
     )
+
+
+class User(Base):
+    """Invite-only CLI login: a username and the bcrypt hash of its secret word."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(100), nullable=False, unique=True, index=True)
+    secret_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    @validates("username")
+    def _normalize_username(self, _key: str, value: str) -> str:
+        return value.strip().lower()
