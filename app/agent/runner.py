@@ -109,12 +109,65 @@ def _final_reply(messages: list[AnyMessage]) -> str:
     return ""
 
 
-def iter_turn(graph: Any, thread_id: str, graph_input: Any) -> Iterator[dict[str, Any]]:
-    """Run one graph turn (new message or Command(resume=...)), yielding events."""
+def _chunk_text(message: Any) -> str:
+    """Plain text from a streamed LLM chunk (empty for tool-call-only chunks)."""
+    if message is None:
+        return ""
+    # Only assistant token chunks carry the answer. Tool outputs / human echoes
+    # are skipped so the UI never shows duplicate or internal text.
+    if getattr(message, "type", "") not in ("AIMessageChunk", "AIMessage"):
+        return ""
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        # Keep whitespace verbatim: streamed deltas like " there" must not be
+        # stripped or words run together in the UI.
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") in ("text", None):
+                text = block.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "".join(parts)
+    return ""
+
+
+def iter_turn(
+    graph: Any,
+    thread_id: str,
+    graph_input: Any,
+    *,
+    stream_tokens: bool = False,
+) -> Iterator[dict[str, Any]]:
+    """Run one graph turn (new message or Command(resume=...)), yielding events.
+
+    With ``stream_tokens=True`` the agent's text is also yielded incrementally as
+    ``{"type": "token", "text": "..."}`` events while it is being generated.
+    """
     config = make_config(thread_id)
     saw_interrupt = False
+    modes: Any = ["updates", "messages"] if stream_tokens else "updates"
 
-    for chunk in graph.stream(graph_input, config=config, stream_mode="updates"):
+    for chunk in graph.stream(graph_input, config=config, stream_mode=modes):
+        if stream_tokens and isinstance(chunk, tuple) and len(chunk) == 2 and isinstance(chunk[0], str):
+            stream_mode_name, payload = chunk
+            if stream_mode_name == "messages":
+                try:
+                    message, metadata = payload
+                except Exception:
+                    continue
+                if (metadata or {}).get("langgraph_node") != "agent":
+                    continue
+                text = _chunk_text(message)
+                if text:
+                    yield {"type": "token", "text": text}
+                continue
+            if stream_mode_name != "updates":
+                continue
+            chunk = payload
         if not isinstance(chunk, dict):
             continue
         for node, update in chunk.items():

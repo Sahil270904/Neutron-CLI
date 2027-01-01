@@ -28,6 +28,7 @@ def get_chat_model() -> Any:
             "model": s.llm_model,
             "api_key": s.openai_api_key.get_secret_value(),
             "temperature": 0,
+            "streaming": True,
         }
         if s.openai_base_url:
             kwargs["base_url"] = s.openai_base_url
@@ -56,6 +57,7 @@ def get_chat_model() -> Any:
             "api_key": api_key,
             "temperature": 0,
             "max_tokens": 4096,
+            "streaming": True,
         }
         if base_url:
             kwargs["base_url"] = base_url

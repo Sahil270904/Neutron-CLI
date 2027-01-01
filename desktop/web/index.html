@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'">
+  <title>Neutron</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Login gate (invite-only secret word, same check as the CLI) -->
+  <section id="login">
+    <canvas id="login-atom" class="atom-canvas" tabindex="0" aria-label="Interactive 3D atom — drag to rotate, click to pulse"></canvas>
+    <div class="login-card" id="login-card">
+      <pre class="wordmark" id="login-wordmark"></pre>
+      <div class="login-sub">
+        Your local-first, <b>autonomous RAG assistant</b> — persistent memory,
+        document search, contacts, email and tools, all behind human approval.
+      </div>
+      <form id="login-form" autocomplete="off">
+        <label class="login-label" for="secret"><span class="glyph">❯</span>What's the secret word, master?</label>
+        <div class="secret-row">
+          <input type="password" id="secret" placeholder="secret word" autocomplete="off" spellcheck="false" disabled>
+          <button type="submit" class="btn primary" id="login-submit" disabled>Unlock</button>
+        </div>
+        <div class="login-error" id="login-error"></div>
+        <div class="login-status" id="login-status"></div>
+      </form>
+      <div class="login-foot">
+        <span><span class="dot">◈</span> NEUTRON desktop</span>
+        <span>drag the atom · click to pulse</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main application -->
+  <div id="app" class="hidden">
+    <div class="shell">
+      <aside id="chat-sidebar" class="chat-sidebar">
+        <div class="side-brand">
+          <span class="brand-mark">◈</span>
+          <span class="brand-name">NEUTRON</span>
+          <span class="brand-version" id="top-version"></span>
+        </div>
+        <button type="button" id="new-chat-btn" class="new-chat-btn" title="New chat (Ctrl+N)">
+          <span class="nc-plus">＋</span><span class="nc-label">New chat</span><kbd>Ctrl N</kbd>
+        </button>
+        <div class="chat-list-label">CHATS</div>
+        <div id="chat-list" class="chat-list"></div>
+        <div class="chat-side-foot">
+          <span class="user-chip" id="side-user"></span>
+        </div>
+      </aside>
+
+      <section id="center">
+        <header id="topbar">
+          <div class="top-left">
+            <button type="button" class="icon-btn" id="chat-toggle" title="Toggle chat list (Ctrl+B)">☰</button>
+            <span class="thread-dot" id="top-dot"></span>
+            <span class="thread-title" id="top-title">New chat</span>
+          </div>
+          <div class="top-right">
+            <span class="chip model" id="top-model"></span>
+            <span class="chip provider" id="top-provider"></span>
+            <button type="button" class="icon-btn" id="top-panel" title="Toggle session panel (Ctrl+O)">◧</button>
+          </div>
+        </header>
+
+        <main id="workspace">
+          <section id="center-col">
+            <div id="transcript">
+              <div id="hero" class="hero">
+                <canvas id="hero-atom" class="atom-canvas hero-atom" tabindex="0" aria-label="Interactive 3D atom — drag to rotate, click to pulse"></canvas>
+                <div class="hero-copy">
+                  <div class="hero-eyebrow">NEUTRON</div>
+                  <div class="hero-title" id="hero-title"></div>
+                  <div class="hero-sub" id="hero-sub"></div>
+                  <div class="hero-hint">Drag to rotate · click to pulse</div>
+                </div>
+              </div>
+              <div id="messages"></div>
+            </div>
+            <div id="dock">
+              <div id="dock-inner">
+                <div id="palette" class="hidden"></div>
+                <div id="status" class="idle"></div>
+                <div id="composer">
+                  <span id="prompt-glyph">❯</span>
+                  <textarea id="input" rows="1" placeholder="Message Neutron…  (type / for commands)" spellcheck="false"></textarea>
+                  <button type="button" id="send-btn" class="send-btn" title="Send (Enter)">↑</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside id="sidebar">
+            <div class="side-section" id="side-session"></div>
+            <div class="side-section" id="side-activity"></div>
+            <div class="side-section" id="side-keys"></div>
+          </aside>
+        </main>
+      </section>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -131,6 +131,13 @@ def approve(req: ApproveRequest, request: Request) -> ChatResponse:
         decision["feedback"] = req.feedback
     if req.edited_args:
         decision["edited_args"] = req.edited_args
+    if req.allow_session:
+        decision["allow_session"] = True
+        decision["scope_folder"] = req.scope_folder
+    if req.aborted:
+        decision["aborted"] = True
+    if req.typed_yes:
+        decision["typed_yes"] = True
     return _execute(
         request.app.state, req.thread_id, Command(resume=decision), require_pending=True
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,7 +10,9 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# NEUTRON_PROJECT_ROOT lets a packaged desktop build point at the real project
+# folder (where .env, data/, logs/ live) instead of the bundled temp directory.
+PROJECT_ROOT = Path(os.environ.get("NEUTRON_PROJECT_ROOT") or Path(__file__).resolve().parents[1])
 
 
 class Settings(BaseSettings):
@@ -19,6 +22,20 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings,
+        env_settings,
+        dotenv_settings,
+        file_secret_settings,
+    ):
+        # Neutron's own .env is authoritative. Ambient shell variables (for
+        # example ANTHROPIC_BASE_URL injected by other CLIs/sessions) must not
+        # silently redirect Neutron's LLM traffic to a different endpoint.
+        return (init_settings, dotenv_settings, env_settings, file_secret_settings)
 
     # --- LLM & embeddings ---
     llm_provider: Literal["openai", "ollama", "gemini", "anthropic"] = "openai"
@@ -55,13 +72,60 @@ class Settings(BaseSettings):
     # --- Agent behavior ---
     rag_top_k: int = 4
     agent_max_iterations: int = 8
+    # Only the most recent messages within these budgets are sent to the model
+    # each turn (the full thread stays in the checkpoint). Long, stale histories
+    # make the model ignore newly added tools and repeat old refusals.
+    agent_history_max_messages: int = 16
+    agent_history_max_chars: int = 24_000
     approval_required_email: bool = True
+    approval_required_code_exec: bool = True
+    approval_required_browser_actions: bool = True
+
+    # --- Feature flags (web browsing / browser control / code execution) ---
+    enable_web_browsing: bool = True
+    enable_browser_control: bool = True
+    enable_code_execution: bool = True
+    enable_system_tools: bool = True
+    enable_shell_tools: bool = True
+
+    # --- Guardrail middleware / audit (new system, shell & browser tools) ---
+    neutron_audit_log_path: Path = Path("logs/neutron_audit.jsonl")
+    # Hard-blocked shell commands (format, diskpart, registry writes) are refused
+    # unless this is explicitly enabled in .env (they then require typing YES).
+    neutron_allow_hard_blocked_commands: bool = False
+    # Playwright uses its own dedicated Chromium profile, never the user's Brave profile.
+    neutron_browser_profile_dir: Path = Path(".neutron/browser_profile")
+    # Headed by default so the user can watch browser automation happen.
+    neutron_browser_headless: bool = False
+
+    # --- Web browsing (web_fetch) ---
+    web_fetch_timeout_sec: int = 15
+    web_fetch_max_chars: int = 15000
+    web_fetch_max_bytes: int = 5_242_880
+    allow_local_network_fetch: bool = False
+
+    # --- Browser control (Playwright) ---
+    browser_headless: bool = True
+    browser_idle_ttl_sec: int = 600
+    browser_action_timeout_ms: int = 10000
+    browser_nav_timeout_ms: int = 30000
+
+    # --- Code execution (run_code) ---
+    # "docker" = isolated ephemeral container (preferred); "local" = temp-dir
+    # subprocess fallback (trusted dev machines only; still approval-gated).
+    code_exec_backend: Literal["docker", "local"] = "docker"
+    code_exec_default_timeout_sec: int = 30
+    code_exec_max_timeout_sec: int = 60
+    code_exec_max_output_chars: int = 10000
+    code_exec_allow_network: bool = False
 
     # --- API / misc ---
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     log_level: str = "INFO"
     inbox_dir: Path = PROJECT_ROOT / "data" / "inbox"
+    # Saved desktop conversations (shared by the desktop bridge and recall tools).
+    neutron_desktop_chats_file: Path = Path(".neutron/desktop_chats.json")
 
     @property
     def psycopg_dsn(self) -> str:
@@ -71,6 +135,21 @@ class Settings(BaseSettings):
     @property
     def sender_address(self) -> str:
         return self.email_from or self.smtp_user
+
+    @property
+    def audit_log_file(self) -> Path:
+        path = Path(self.neutron_audit_log_path).expanduser()
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+    @property
+    def browser_profile_path(self) -> Path:
+        path = Path(self.neutron_browser_profile_dir).expanduser()
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+    @property
+    def desktop_chats_path(self) -> Path:
+        path = Path(self.neutron_desktop_chats_file).expanduser()
+        return path if path.is_absolute() else PROJECT_ROOT / path
 
 
 @lru_cache(maxsize=1)

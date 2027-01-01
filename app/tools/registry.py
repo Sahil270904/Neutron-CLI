@@ -18,13 +18,76 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ValidationError
 
+from app.config import get_settings
 from app.db.audit import log_tool_call
 from app.rag.retriever import rag_search
+from app.tools.browser_control import BROWSER_TOOLS
+from app.tools.browser_control.session import set_current_thread_id
+from app.tools.code_execution import run_code
 from app.tools.contacts_tool import lookup_contact
+from app.tools.conversation_tool import read_conversation, search_conversations
 from app.tools.email_tool import send_email
-from app.tools.memory_tool import delete_memory, save_memory
+from app.tools.fs_tool import (
+    create_folder,
+    delete_path,
+    list_dir,
+    move_or_rename,
+    read_text_file,
+    write_text_file,
+)
+from app.tools.guardrails import is_guarded_tool, preapproved
+from app.tools.memory_tool import delete_memory, save_memory, search_memory, update_memory
+from app.tools.system_tool import (
+    clipboard_read,
+    clipboard_write,
+    get_system_info,
+    open_app,
+    open_url,
+    run_command,
+)
+from app.tools.web_browsing import web_fetch
 
-ALL_TOOLS: list[BaseTool] = [lookup_contact, rag_search, save_memory, delete_memory, send_email]
+_BASE_TOOLS: list[BaseTool] = [
+    lookup_contact,
+    rag_search,
+    search_conversations,
+    read_conversation,
+    search_memory,
+    save_memory,
+    update_memory,
+    delete_memory,
+    send_email,
+    list_dir,
+    read_text_file,
+    create_folder,
+    write_text_file,
+    move_or_rename,
+    delete_path,
+]
+
+# Tools gated by ENABLE_* feature flags (read at import; .env changes need a restart).
+_FEATURE_TOOLS: list[tuple[str, BaseTool]] = [
+    ("enable_web_browsing", web_fetch),
+    *[("enable_browser_control", t) for t in BROWSER_TOOLS],
+    ("enable_code_execution", run_code),
+    *[
+        ("enable_system_tools", t)
+        for t in (get_system_info, clipboard_read, clipboard_write, open_app, open_url)
+    ],
+    ("enable_shell_tools", run_command),
+]
+
+
+def _enabled_tools() -> list[BaseTool]:
+    settings = get_settings()
+    tools = list(_BASE_TOOLS)
+    for flag, tool in _FEATURE_TOOLS:
+        if getattr(settings, flag, False):
+            tools.append(tool)
+    return tools
+
+
+ALL_TOOLS: list[BaseTool] = _enabled_tools()
 TOOLS_BY_NAME: dict[str, BaseTool] = {t.name: t for t in ALL_TOOLS}
 
 
@@ -94,7 +157,15 @@ def execute_tool_call(
         )
 
     try:
-        output = tool.invoke(clean_args)
+        set_current_thread_id(thread_id)
+        # Guarded tools already collected the user's decision in the approval node;
+        # the preapproved() contextvar makes the wrapper skip the CLI prompt so the
+        # user is not asked twice.
+        if is_guarded_tool(name):
+            with preapproved():
+                output = tool.invoke(clean_args)
+        else:
+            output = tool.invoke(clean_args)
         if not isinstance(output, str):
             output = json.dumps(output, default=str)
         log_tool_call(
@@ -116,3 +187,5 @@ def execute_tool_call(
             started=started,
             error=str(exc),
         )
+    finally:
+        set_current_thread_id(None)

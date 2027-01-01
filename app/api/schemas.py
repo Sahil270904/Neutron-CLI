@@ -17,6 +17,10 @@ class ApproveRequest(BaseModel):
     approved: bool
     feedback: str | None = None
     edited_args: dict[str, Any] | None = None
+    allow_session: bool = False
+    scope_folder: str | None = None
+    aborted: bool = False
+    typed_yes: bool = False
 
 
 class ChatResponse(BaseModel):

@@ -16,6 +16,9 @@ venv/
 # Local data (keep the inbox folder itself)
 data/inbox/*
 !data/inbox/.gitkeep
+# Local runtime state (filesystem audit log, browser profile etc.)
+.neutron/
+logs/
 *.db
 *.sqlite3
 
